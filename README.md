@@ -190,6 +190,20 @@ foreach ($client->models() as $card) {
 }
 ```
 
+### Timeouts
+
+Each request may take up to 120 seconds in total, and connecting may take up to 10 seconds. Both are configurable, in seconds:
+
+```php
+use SthAI\Client;
+
+$client = new Client(timeout: 300, connectTimeout: 5);
+$client->setTimeout(600);  // applies from the next request
+echo $client->timeout(), ' ', $client->connectTimeout();  // 600 5
+```
+
+A request that runs out of time throws `TransportException`. The timeouts configure the built-in curl transport, so passing them together with a custom `$transport` throws `InputException`; set timeouts on your own transport instead.
+
 ### Errors
 
 Everything the library throws implements `SthAI\Exception\SthAIException`, so catching it is enough to handle anything the client can throw:

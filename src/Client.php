@@ -39,6 +39,9 @@ final class Client
 
     public const SESSION_PIN_HEADER = 'X-Session-Id';
 
+    private const CUSTOM_TRANSPORT_TIMEOUT_MESSAGE =
+        'timeouts configure the built-in transport; set them on your custom transport instead';
+
     private string $fqdn;
 
     private bool $secure;
@@ -59,11 +62,21 @@ final class Client
 
     private TransportInterface $transport;
 
+    /** The transport the client built for itself; null when one was passed in */
+    private ?CurlTransport $defaultTransport = null;
+
     /**
      * Create a client. apiKey defaults to the STHAI_KEY environment
      * variable. sessionPin (or autoSession=true to generate one) pins
      * requests to a server session; writeHistory controls whether chat()
-     * records conversation turns.
+     * records conversation turns. timeout caps each request's total time
+     * and connectTimeout the connection phase, both in seconds (defaults
+     * 120 and 10); they configure the built-in transport, so they cannot
+     * be combined with a custom $transport.
+     *
+     * @throws InputException when the API key is missing, a timeout is not
+     *                        a positive number, or timeouts are passed
+     *                        together with a custom transport
      */
     public function __construct(
         ?string $apiKey = null,
@@ -72,7 +85,9 @@ final class Client
         ?string $sessionPin = null,
         bool $autoSession = false,
         bool $writeHistory = true,
-        ?TransportInterface $transport = null
+        ?TransportInterface $transport = null,
+        ?float $timeout = null,
+        ?float $connectTimeout = null
     ) {
         if ($apiKey === null) {
             $envKey = getenv('STHAI_KEY');
@@ -90,7 +105,73 @@ final class Client
             $this->sessionPin = self::generateSessionPin();
         }
         $this->writeHistory = $writeHistory;
-        $this->transport = $transport ?? new CurlTransport();
+        if ($transport !== null) {
+            if ($timeout !== null || $connectTimeout !== null) {
+                throw new InputException(self::CUSTOM_TRANSPORT_TIMEOUT_MESSAGE);
+            }
+            $this->transport = $transport;
+
+            return;
+        }
+
+        $this->defaultTransport = new CurlTransport(
+            $timeout ?? CurlTransport::DEFAULT_TIMEOUT,
+            $connectTimeout ?? CurlTransport::DEFAULT_CONNECT_TIMEOUT
+        );
+        $this->transport = $this->defaultTransport;
+    }
+
+    /**
+     * The total time allowed for each request, in seconds, or null when a
+     * custom transport is in use (it manages its own timeouts).
+     */
+    public function timeout(): ?float
+    {
+        return $this->defaultTransport === null ? null : $this->defaultTransport->timeout();
+    }
+
+    /**
+     * Set the total time allowed for subsequent requests, in seconds.
+     *
+     * @throws InputException when the value is not a positive number, or a
+     *                        custom transport is in use
+     */
+    public function setTimeout(float $seconds): void
+    {
+        $current = $this->requireDefaultTransport();
+        $this->defaultTransport = new CurlTransport($seconds, $current->connectTimeout());
+        $this->transport = $this->defaultTransport;
+    }
+
+    /**
+     * The time allowed to establish a connection, in seconds, or null when
+     * a custom transport is in use (it manages its own timeouts).
+     */
+    public function connectTimeout(): ?float
+    {
+        return $this->defaultTransport === null ? null : $this->defaultTransport->connectTimeout();
+    }
+
+    /**
+     * Set the time allowed to connect for subsequent requests, in seconds.
+     *
+     * @throws InputException when the value is not a positive number, or a
+     *                        custom transport is in use
+     */
+    public function setConnectTimeout(float $seconds): void
+    {
+        $current = $this->requireDefaultTransport();
+        $this->defaultTransport = new CurlTransport($current->timeout(), $seconds);
+        $this->transport = $this->defaultTransport;
+    }
+
+    private function requireDefaultTransport(): CurlTransport
+    {
+        if ($this->defaultTransport === null) {
+            throw new InputException(self::CUSTOM_TRANSPORT_TIMEOUT_MESSAGE);
+        }
+
+        return $this->defaultTransport;
     }
 
     /**
