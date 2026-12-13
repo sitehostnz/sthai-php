@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.4.0] - 2026-12-14
+
+### Added
+
+- `Client` takes `$timeout` (total seconds per request, default 120) and `$connectTimeout` (default 10) as its last two constructor parameters, readable and settable via `timeout()`, `setTimeout()`, `connectTimeout()` and `setConnectTimeout()`. (#6)
+- PHP 8.6 support. (#6)
+
+### Changed
+
+- `CurlTransport` takes its timeouts as float seconds, applied with millisecond precision and capped at about 24.8 days, and exposes them via `timeout()` and `connectTimeout()`. (#6)
+- `CurlTransport` now throws `InputException` for zero or negative timeouts. Previously 0 meant no limit; pass a large value such as `PHP_INT_MAX` instead. (#6)
+
+### Fixed
+
+- Requests no longer emit a `curl_close()` deprecation notice on PHP 8.5 and later. (#6)
+
 ## [1.3.0] - 2026-10-07
 
 ### Added

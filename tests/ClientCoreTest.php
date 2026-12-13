@@ -165,4 +165,73 @@ final class ClientCoreTest extends ClientTestCase
             $this->assertSame('{"error":"nope"}', $exception->getResponseBody());
         }
     }
+
+    public function testDefaultTimeouts(): void
+    {
+        $client = new Client('test-key');
+        $this->assertSame(120.0, $client->timeout());
+        $this->assertSame(10.0, $client->connectTimeout());
+    }
+
+    public function testCustomTimeouts(): void
+    {
+        $client = new Client('test-key', 'ai.sitehost.nz', true, null, false, true, null, 300.0, 2.5);
+        $this->assertSame(300.0, $client->timeout());
+        $this->assertSame(2.5, $client->connectTimeout());
+    }
+
+    public function testTimeoutSettersReplaceOneValueEach(): void
+    {
+        $client = new Client('test-key');
+        $client->setTimeout(600.0);
+        $this->assertSame(600.0, $client->timeout());
+        $this->assertSame(10.0, $client->connectTimeout());
+        $client->setConnectTimeout(0.5);
+        $this->assertSame(600.0, $client->timeout());
+        $this->assertSame(0.5, $client->connectTimeout());
+    }
+
+    public function testInvalidTimeoutThrows(): void
+    {
+        $this->expectException(InputException::class);
+        $this->expectExceptionMessage('timeout must be a positive, finite number of seconds');
+        new Client('test-key', 'ai.sitehost.nz', true, null, false, true, null, 0.0);
+    }
+
+    public function testInvalidTimeoutSetterKeepsPreviousValue(): void
+    {
+        $client = new Client('test-key');
+        try {
+            $client->setConnectTimeout(-1.0);
+            $this->fail('expected InputException');
+        } catch (InputException $exception) {
+            $this->assertStringContainsString('connectTimeout', $exception->getMessage());
+        }
+        $this->assertSame(10.0, $client->connectTimeout());
+    }
+
+    public function testTimeoutsWithCustomTransportThrow(): void
+    {
+        $this->expectException(InputException::class);
+        $this->expectExceptionMessage('custom transport');
+        new Client('test-key', 'ai.sitehost.nz', true, null, false, true, $this->transport, 30.0);
+    }
+
+    public function testTimeoutAccessorsWithCustomTransport(): void
+    {
+        $client = $this->client();
+        $this->assertNull($client->timeout());
+        $this->assertNull($client->connectTimeout());
+
+        try {
+            $client->setTimeout(30.0);
+            $this->fail('expected InputException from setTimeout()');
+        } catch (InputException $exception) {
+            $this->assertStringContainsString('custom transport', $exception->getMessage());
+        }
+
+        $this->expectException(InputException::class);
+        $this->expectExceptionMessage('custom transport');
+        $client->setConnectTimeout(5.0);
+    }
 }
