@@ -54,15 +54,29 @@ final class CurlTransport implements TransportInterface
         if ($responseBody === false) {
             $error = curl_error($handle);
             $errno = curl_errno($handle);
-            curl_close($handle);
+            self::close($handle);
 
             throw new TransportException(sprintf('curl error %d: %s', $errno, $error));
         }
 
         $statusCode = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
-        curl_close($handle);
+        self::close($handle);
 
         // CURLOPT_RETURNTRANSFER makes curl_exec return the body string
         return new HttpResponse($statusCode, (string) $responseBody);
+    }
+
+    /**
+     * Free a curl handle on PHP 7, where curl_close() is needed. From PHP 8
+     * the handle is an object freed when it goes out of scope, curl_close()
+     * does nothing, and from 8.5 calling it emits a deprecation notice.
+     *
+     * @param resource $handle a CurlHandle object on PHP 8, which this never closes
+     */
+    private static function close($handle): void
+    {
+        if (PHP_VERSION_ID < 80000) {
+            curl_close($handle);
+        }
     }
 }
